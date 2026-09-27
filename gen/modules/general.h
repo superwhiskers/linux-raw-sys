@@ -30,6 +30,11 @@
 #include <linux/unistd.h>
 #include <linux/wait.h>
 #include <linux/xattr.h>
+#include <linux/fiemap.h>
+
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6,8,0)
+#include <linux/lsm.h>
+#endif
 
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(3,17,0)
 #include <linux/memfd.h>
@@ -47,8 +52,35 @@
 #include <linux/openat2.h>
 #endif
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7,2,0)
+// bindgen isn't capable of parsing the kernel's definition
+// see: https://github.com/rust-lang/rust-bindgen/issues/2732
+#undef OPENAT2_REGULAR
+#define OPENAT2_REGULAR 0x100000000ULL
+#endif
+
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(4,3,0)
 #include <linux/userfaultfd.h>
+#endif
+
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5,9,0)
+#include <linux/close_range.h>
+#endif
+
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5,10,0)
+#include <linux/pidfd.h>
+#endif
+
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(4,11,0)
+#include <linux/sched/types.h>
+#endif
+
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5,8,0)
+#include <linux/watch_queue.h>
+#endif
+
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5,4,0)
+#include <linux/fsverity.h>
 #endif
 
 #define DT_UNKNOWN 0
@@ -94,7 +126,9 @@ typedef __statfs_word __fsword_t;
 #define MNT_DETACH      0x2
 #define MNT_EXPIRE      0x4
 #define UMOUNT_NOFOLLOW 0x8
-#define UMOUNT_UNUSED   0x80000000// Miscellaneous definitions which don't appear to be defined in Linux's public
+#define UMOUNT_UNUSED   0x80000000
+
+// Miscellaneous definitions which don't appear to be defined in Linux's public
 // headers, but which are nonetheless part of the ABI, and necessary for
 // interoperability.
 //
@@ -207,9 +241,12 @@ struct user_desc {
 
 #define UFFDIO_ZEROPAGE_MODE_DONTWAKE 0x1
 
-#if defined(__mips)
+#if defined(__mips) || defined(__sparc__)
+#undef POLLWRNORM
 #define POLLWRNORM 0x4
+#endif
 
+#if defined(__mips)
 #undef TCSANOW
 #undef TCSADRAIN
 #undef TCSAFLUSH
@@ -226,10 +263,11 @@ struct user_desc {
 // Linux's public headers provide public `NSIG`, `sigset_t` and `sigaction`
 // definitions which "cater to libcs that poke about in kernel headers", but
 // they're not usable in libcs because, for example, `SYS_rt_sigaction` insists
-// that its fourth argument be the size of the kernel's internal `sigset_t`
+// that its final argument be the size of the kernel's internal `sigset_t`
 // type. So we define our own.
 
-#if defined(__i386__) || defined(__x86_64__) || defined(__s390x__) || defined(__arm__) || defined(__loongarch__) || defined(__m68k__)
+#if defined(__i386__) || defined(__x86_64__) || defined(__s390x__) ||          \
+    defined(__arm__) || defined(__loongarch__) || defined(__m68k__)
 #define _NSIG 64
 #endif
 
@@ -240,8 +278,8 @@ typedef struct {
 struct kernel_sigaction {
     // Some platforms make `sa_handler` a macro, so use a different name.
     __kernel_sighandler_t sa_handler_kernel;
-    unsigned long sa_flags;
-#ifdef SA_RESTORER
+    unsigned long         sa_flags;
+#if defined(SA_RESTORER) || defined(__sparc__)
     __sigrestore_t sa_restorer;
 #endif
     kernel_sigset_t sa_mask;

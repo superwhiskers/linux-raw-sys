@@ -36,9 +36,10 @@ exported by Linux's headers but nonetheless needed by userspace.
 # Minimum Supported Rust Version (MSRV)
 
 This crate currently works on the version of [Rust on Debian stable], which is
-currently Rust 1.63. This policy may change in the future, in minor version
+currently Rust 1.85.1. This policy may change in the future, in minor version
 releases, so users using a fixed version of Rust should pin to a specific
 version of this crate.
 
 [linux-sys]: https://crates.io/crates/linux-sys
 [rustix crate]: https://github.com/bytecodealliance/rustix#linux-raw-syscall-support
+[Rust on Debian stable]: https://packages.debian.org/stable/devel/rust-all

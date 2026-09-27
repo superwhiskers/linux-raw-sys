@@ -1,7 +1,8 @@
 //! A program which generates a linux-headers installation and runs bindgen
 //! over the headers, for each supported architecture.
 
-use bindgen::{builder, EnumVariation};
+use bindgen::callbacks::{IntKind, ParseCallbacks};
+use bindgen::{EnumVariation, builder};
 use std::collections::HashSet;
 use std::fs::File;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -10,7 +11,7 @@ use std::process::Command;
 use std::{env, fs};
 
 #[allow(unused_doc_comments)]
-const LINUX_VERSION: &str = "v6.17";
+const LINUX_VERSION: &str = "v7.4";
 
 /// Some commonly used features.
 const DEFAULT_FEATURES: &str = "\"general\", \"errno\"";
@@ -137,14 +138,12 @@ fn main() {
                     writeln!(
                         src_lib_rs,
                         "#[cfg(all(target_arch = \"x86_64\", target_pointer_width = \"32\"))]"
-                    )
-                    .unwrap();
+                    ).unwrap();
                 } else if *rust_arch == "x86_64" {
                     writeln!(
                         src_lib_rs,
                         "#[cfg(all(target_arch = \"x86_64\", target_pointer_width = \"64\"))]"
-                    )
-                    .unwrap();
+                    ).unwrap();
                 } else {
                     writeln!(src_lib_rs, "#[cfg(target_arch = \"{}\")]", rust_arch).unwrap();
                 }
@@ -192,25 +191,29 @@ fn git_init() {
     // the github fork as the server of the official repo doesn't recognize
     // filtering.
     if !Path::new("linux/.git").exists() {
-        assert!(Command::new("git")
-            .arg("clone")
-            .arg("https://github.com/torvalds/linux.git")
-            .arg("--filter=tree:0")
-            .arg("--no-checkout")
-            .status()
-            .unwrap()
-            .success());
+        assert!(
+            Command::new("git")
+                .arg("clone")
+                .arg("https://github.com/torvalds/linux.git")
+                .arg("--filter=tree:0")
+                .arg("--no-checkout")
+                .status()
+                .unwrap()
+                .success()
+        );
     }
 
     // Setup sparse checkout. This greatly reduces the amount of objects necessary
     // to checkout the tree.
-    assert!(Command::new("git")
-        .arg("sparse-checkout")
-        .arg("init")
-        .current_dir("linux")
-        .status()
-        .unwrap()
-        .success());
+    assert!(
+        Command::new("git")
+            .arg("sparse-checkout")
+            .arg("init")
+            .current_dir("linux")
+            .status()
+            .unwrap()
+            .success()
+    );
 
     fs::write(
         "linux/.git/info/sparse-checkout",
@@ -220,62 +223,68 @@ fn git_init() {
 /arch/
 /scripts/
 /tools/",
-    )
-    .unwrap();
+    ).unwrap();
 }
 
 fn git_checkout(rev: &str) {
     // Delete any generated files from previous versions.
-    assert!(Command::new("git")
-        .arg("clean")
-        .arg("-f")
-        .arg("-d")
-        .current_dir("linux")
-        .status()
-        .unwrap()
-        .success());
+    assert!(
+        Command::new("git")
+            .arg("clean")
+            .arg("-f")
+            .arg("-d")
+            .current_dir("linux")
+            .status()
+            .unwrap()
+            .success()
+    );
 
     // Check out the given revision.
-    assert!(Command::new("git")
-        .arg("checkout")
-        .arg(rev)
-        .arg("-f")
-        .current_dir("linux")
-        .status()
-        .unwrap()
-        .success());
+    assert!(
+        Command::new("git")
+            .arg("checkout")
+            .arg(rev)
+            .arg("-f")
+            .current_dir("linux")
+            .status()
+            .unwrap()
+            .success()
+    );
 
     // Delete any untracked generated files from previous versions.
-    assert!(Command::new("git")
-        .arg("clean")
-        .arg("-f")
-        .arg("-d")
-        .current_dir("linux")
-        .status()
-        .unwrap()
-        .success());
+    assert!(
+        Command::new("git")
+            .arg("clean")
+            .arg("-f")
+            .arg("-d")
+            .current_dir("linux")
+            .status()
+            .unwrap()
+            .success()
+    );
 }
 
 fn make_headers_install(linux_arch: &str, linux_headers: &Path) {
-    assert!(Command::new("make")
-        .arg(format!("headers_install"))
-        .arg(format!("ARCH={}", linux_arch))
-        .arg(format!(
-            "INSTALL_HDR_PATH={}",
-            fs::canonicalize(&linux_headers).unwrap().to_str().unwrap()
-        ))
-        .current_dir("linux")
-        .status()
-        .unwrap()
-        .success());
+    assert!(
+        Command::new("make")
+            .arg(format!("headers_install"))
+            .arg(format!("ARCH={}", linux_arch))
+            .arg(format!(
+                "INSTALL_HDR_PATH={}",
+                fs::canonicalize(&linux_headers).unwrap().to_str().unwrap()
+            ))
+            .current_dir("linux")
+            .status()
+            .unwrap()
+            .success()
+    );
 
     // HACK: Header missing from kernel installation - likely an upstream bug that needs to be reported
     if linux_arch == "arm64" {
         fs::copy(
             "linux/arch/arm64/include/asm/image.h",
             linux_headers.join("include/asm/image.h"),
-        )
-        .expect("Missing headers");
+        ).expect("Missing headers");
     }
 }
 
@@ -295,8 +304,8 @@ fn rust_arches(linux_arch: &str) -> &[&str] {
         "sparc" => &["sparc", "sparc64"],
         "x86" => &["x86", "x86_64", "x32"],
         "alpha" | "cris" | "h8300" | "microblaze" | "mn10300" | "score" | "blackfin" | "frv"
-        | "ia64" | "m32r" | "m68knommu" | "parisc" | "sh" | "um" | "xtensa" | "unicore32"
-        | "c6x" | "nios2" | "openrisc" | "arc" | "nds32" | "metag" | "tile" => &[],
+        | "ia64" | "m32r" | "m68knommu" | "parisc" | "sh" | "um" | "xtensa" | "unicore32" | "c6x"
+        | "nios2" | "openrisc" | "arc" | "nds32" | "metag" | "tile" => &[],
         _ => panic!("unrecognized arch: {}", linux_arch),
     }
 }
@@ -347,7 +356,9 @@ fn run_bindgen(
             builder = builder.blocklist_item(ioctl.unwrap());
         }
     }
-    if mod_name != "general" {
+    if mod_name == "general" {
+        builder = builder.parse_callbacks(Box::new(TypeCorrections));
+    } else {
         builder = builder.blocklist_item("^LINUX_VERSION_.*");
         builder = builder.blocklist_item("__kernel_fd_set");
         builder = builder.blocklist_item("fds_bits");
@@ -358,13 +369,6 @@ fn run_bindgen(
         builder = builder.blocklist_item("__kernel_fsid_t");
         builder = builder.blocklist_item("^HUGETLB_FLAG_ENCODE_.*");
         builder = builder.blocklist_item("^RESOLVE_.*");
-    }
-    if rust_arch == "m68k" {
-        // Don't emit the `size_t` workaround types for m68k. This should be
-        // removed when there's a bindgen release with a fix for [1].
-        //
-        // [1]: https://github.com/rust-lang/rust-bindgen/issues/3312
-        builder = builder.blocklist_type("^s?size_t$");
     }
 
     let bindings = builder
@@ -387,7 +391,19 @@ fn compute_clang_target(rust_arch: &str) -> String {
         format!("mipsisa32r6-unknown-linux-gnu")
     } else if rust_arch == "mips64r6" {
         format!("mipsisa64r6-unknown-linux-gnuabi64")
+    } else if rust_arch == "hexagon" {
+        format!("hexagon-unknown-linux-musl")
     } else {
         format!("{}-unknown-linux", rust_arch)
+    }
+}
+
+#[derive(Debug)]
+struct TypeCorrections;
+
+impl ParseCallbacks for TypeCorrections {
+    fn int_macro(&self, name: &str, _: i64) -> Option<IntKind> {
+        // bindgen assumes -1 => i32 which leads to an incorrect inference
+        (name == "FIEMAP_MAX_OFFSET").then_some(IntKind::U64)
     }
 }

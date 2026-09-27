@@ -2,27 +2,10 @@
 //! that bindgen can generate bindings from.
 
 #include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
 
 void list(void);
 
-static FILE *generated;
-
-void entry(const char *s) {
-    if (fprintf(generated, "%s\n", s) != strlen(s) + 1) {
-	fprintf(stderr, "can't write to generated.txt: %m\n");
-	exit(1);
-    }
-}
-
 int main(void) {
-    generated = fopen("generated.txt", "w");
-    if (generated == NULL) {
-	fprintf(stderr, "can't open generated.txt: %m\n");
-	exit(EXIT_FAILURE);
-    }
-
 #if defined(__i386__)
     printf("#ifdef __i386__\n");
 #elif defined(__x86_64__)
@@ -45,6 +28,10 @@ int main(void) {
     printf("#if defined(__riscv) && __riscv_xlen == 32\n");
 #elif defined(__s390x__)
     printf("#if defined(__s390x__)\n");
+#elif defined(__sparc__) && defined(__arch64__)
+    printf("#if defined(__sparc__) && defined(__arch64__)\n");
+#elif defined(__sparc__)
+    printf("#if defined(__sparc__) && !defined(__arch64__)\n");
 #elif defined(__loongarch__)
     printf("#ifdef __loongarch__\n");
 #elif defined(__csky__)
